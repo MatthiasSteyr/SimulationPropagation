@@ -8,6 +8,7 @@ NETWORK_TOPOLOGIES = {
     "oem_centric": "OEM-Centric Supply Chain",
     "complex_supply_network": "Small-World Network",
     "scale_free": "Scale-Free Network",
+    "small_world": "Small-World Network (50 nodes)",
 }
 
 STATE_COLORS = {

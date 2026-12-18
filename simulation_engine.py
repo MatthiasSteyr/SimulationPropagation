@@ -21,15 +21,29 @@ class SimulationEngine:
 
         node = self.config["disruption_node"]
         safety_stock = self.config["safety_stock"]
+        for n in self.network.nodes:
+            self.network.nodes[n]["total_days_disrupted"] = 0
+            self.network.nodes[n]["disruption_events"] = 0
         if node in self.network.nodes:
             self.network.nodes[node]["state"] = "disrupted"
             self.network.nodes[node]["days_disrupted"] = 1
-            self.network.nodes[node]["_disruption_remaining"] = self.config["disruption_duration"]
+            self.network.nodes[node]["total_days_disrupted"] = 1
+            self.network.nodes[node]["disruption_events"] = 1
             self.network.nodes[node]["is_origin"] = True
             self.network.nodes[node]["origin_stock"] = 0
             self.network.nodes[node]["origin_max_stock"] = safety_stock
         else:
             print(f"WARNING: disruption_node '{node}' not found. Available: {list(self.network.nodes)}")
+
+        buffers = self.config.get("risk_mitigation_buffers", {})
+        for buf_node, buffer_days in list(buffers.items())[:3]:
+            if buf_node not in self.network.nodes:
+                continue
+            for edge in self.network.in_edges(buf_node):
+                self.network.edges[edge]["max_stock"] += buffer_days
+                self.network.edges[edge]["stock"] += buffer_days
+            if self.network.nodes[buf_node].get("is_origin"):
+                self.network.nodes[buf_node]["origin_max_stock"] += buffer_days
 
         self._refresh_node_stock_labels()
 
@@ -95,12 +109,16 @@ class SimulationEngine:
                 days = data.get("days_disrupted", 0)
                 if days < duration:
                     data["days_disrupted"] = days + 1
+                    data["total_days_disrupted"] += 1
                 else:
                     suppliers_ok = all(prev_ok[u] for u, _ in in_edges) if in_edges else True
                     if suppliers_ok:
                         data["state"] = "recovered"
                         data["recovery_timer"] = 0
                         just_recovered.add(node)
+                    else:
+                        # still disrupted beyond the nominal duration (waiting for suppliers)
+                        data["total_days_disrupted"] += 1
                 if data.get("is_origin") and data["state"] == "disrupted":
                     data["origin_stock"] = 0
                 continue
@@ -126,6 +144,8 @@ class SimulationEngine:
             if became_disrupted:
                 data["state"] = "disrupted"
                 data["days_disrupted"] = 1  # first day of the new disruption
+                data["total_days_disrupted"] += 1
+                data["disruption_events"] += 1
                 if data.get("is_origin"):
                     data["origin_stock"] = 0
                 continue

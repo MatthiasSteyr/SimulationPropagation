@@ -59,6 +59,12 @@ app.layout = html.Div([
         dcc.Input(id="disruption-duration", type="number",
                    value=config.DEFAULT_DISRUPTION_DURATION, min=1),
 
+        html.Label("Risk Mitigation Nodes (max. 3)"),
+        dcc.Dropdown(id="buffer-nodes", options=INITIAL_NODE_OPTIONS, value=[], multi=True),
+
+        html.Label("Risk Mitigation Buffer (days per node)"),
+        dcc.Input(id="buffer-days", type="number", value=0, min=0),
+
         html.Label("Simulation Speed"),
         dcc.Slider(id="sim-speed", min=0.2, max=5, step=0.2,
                    value=config.DEFAULT_SIMULATION_SPEED,
@@ -111,6 +117,8 @@ app.layout = html.Div([
 @app.callback(
     Output("disruption-node", "options"),
     Output("disruption-node", "value"),
+    Output("buffer-nodes", "options"),
+    Output("buffer-nodes", "value"),
     Output("cytoscape", "elements", allow_duplicate=True),
     Input("network-type", "value"),
     Input("safety-stock", "value"),
@@ -125,7 +133,7 @@ def refresh_node_options(network_type, safety_stock):
     options = [{"label": n, "value": n} for n in net.nodes]
     default_value = list(net.nodes)[0] if options else None
     elements = network_to_cytoscape_elements(net, APP_STATE["positions"])
-    return options, default_value, elements
+    return options, default_value, options, [], elements
 
 # ---- control buttons ----
 @app.callback(
@@ -141,11 +149,13 @@ def refresh_node_options(network_type, safety_stock):
     State("disruption-node", "value"),
     State("disruption-duration", "value"),
     State("sim-speed", "value"),
+    State("buffer-nodes", "value"),
+    State("buffer-days", "value"),
     prevent_initial_call=True,
 )
 def control_simulation(start, pause, resume, stop, reset,
                         network_type, safety_stock, disruption_node,
-                        disruption_duration, sim_speed):
+                        disruption_duration, sim_speed, buffer_nodes, buffer_days):
     ctx = callback_context
     triggered_id = ctx.triggered[0]["prop_id"].split(".")[0]
     interval_ms = max(int(1000 / (sim_speed or 1)), 100)
@@ -157,10 +167,12 @@ def control_simulation(start, pause, resume, stop, reset,
         else:
             network = APP_STATE["network"]  # reuse same graph used to populate dropdown
 
+        buffer_nodes = (buffer_nodes or [])[:3]
         sim_config = {
             "disruption_node": disruption_node,
             "disruption_duration": int(disruption_duration or config.DEFAULT_DISRUPTION_DURATION),
             "safety_stock": safety_stock,
+            "risk_mitigation_buffers": {n: int(buffer_days or 0) for n in buffer_nodes},
         }
         engine = SimulationEngine(network, sim_config)
         if triggered_id == "start-btn":
@@ -263,6 +275,14 @@ def advance_simulation(
                 f"Total simulation days: "
                 f"{metrics['simulation_days']}"
             ),
+            html.P(
+                f"Risk mitigation cost: "
+                f"{metrics['risk_mitigation_cost']}"
+            ),
+            html.P(f"Affected nodes: {metrics['affected_nodes_count']}"),
+            html.P(f"Total disruption days (all nodes): {metrics['total_disruption_days']}"),
+            html.P(f"Total disruption days (all nodes): {metrics['total_disruption_days']}"),
+            html.P(f"Disruption events (incl. repeated): {metrics['disruption_events']}"),
         ])
 
     return elements, day_text, f"Day: {engine.day}", metrics_div

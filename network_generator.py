@@ -104,6 +104,25 @@ class NetworkGenerator:
             g.add_edge(mapping[older], mapping[newer])
         return self._init_node_attrs(g, safety_stock)
 
+    # ---------- Network 5: Small-World Network (50 nodes, fixed seed) ----------
+    def generate_small_world_network(self, num_nodes: int = 50, k: int = 4, p: float = 0.2,
+                                      safety_stock: int = 7, seed: int = 42) -> nx.DiGraph:
+        """Watts-Strogatz small-world graph. The seed makes the network
+        random-looking but identical on every call. Direction: lower index
+        -> higher index (acyclic)."""
+        rng = random.Random(seed)
+        base = nx.watts_strogatz_graph(num_nodes, k, p, seed=seed)
+        g = nx.DiGraph()
+        mapping = {n: f"N{n}" for n in base.nodes}
+        g.add_nodes_from(mapping.values())
+        for u, v in base.edges():
+            # seeded random direction -> same result every time
+            if rng.random() < 0.5:
+                g.add_edge(mapping[u], mapping[v])
+            else:
+                g.add_edge(mapping[v], mapping[u])
+        return self._init_node_attrs(g, safety_stock)
+
     def generate(self, network_type: str, safety_stock: int = 7) -> nx.DiGraph:
         if network_type == "downstream_tree":
             return self.generate_downstream_tree(safety_stock=safety_stock)
@@ -111,5 +130,7 @@ class NetworkGenerator:
             return self.generate_oem_centric(safety_stock=safety_stock)
         elif network_type == "scale_free":
             return self.generate_scale_free_network(safety_stock=safety_stock)
+        elif network_type == "small_world":
+            return self.generate_small_world_network(safety_stock=safety_stock)
         else:
             return self.generate_complex_network(safety_stock=safety_stock)

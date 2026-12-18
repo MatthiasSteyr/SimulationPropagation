@@ -3,4 +3,3 @@ SimPy
 Dash
 Plotly
 Pandas
-Dash_cytoscape
